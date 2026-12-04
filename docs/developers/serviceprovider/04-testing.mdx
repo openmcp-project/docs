@@ -50,7 +50,7 @@ var testenv env.Environment
 func TestMain(m *testing.M) {
 	initLogging()            // template provides this
 	version := mustVersion() // template provides this (reads VERSION via hack/common/get-version.sh)
-	openmcp := setup.OpenMCPSetup{
+	openControlPlane := setup.OpenMCPSetup{
 		Namespace: "openmcp-system",
 		Operator: setup.OpenMCPOperatorSetup{
 			Name:         "openmcp-operator",
@@ -69,8 +69,8 @@ func TestMain(m *testing.M) {
 			},
 		},
 	}
-	testenv = env.NewWithConfig(envconf.New().WithNamespace(openmcp.Namespace))
-	openmcp.Bootstrap(testenv)
+	testenv = env.NewWithConfig(envconf.New().WithNamespace(openControlPlane.Namespace))
+	openControlPlane.Bootstrap(testenv)
 	os.Exit(testenv.Run(m))
 }
 ```
@@ -224,7 +224,7 @@ Applied to the earlier [example](#starting-from-the-template) this would result 
 
 ```go
 func TestMain(m *testing.M) {
-	openmcp := setup.OpenMCPSetup{
+	openControlPlane := setup.OpenMCPSetup{
 		Namespace: "openmcp-system",
 		Operator: setup.OpenMCPOperatorSetup{
 			Name:         "openmcp-operator",
@@ -242,8 +242,8 @@ func TestMain(m *testing.M) {
 			},
 		},
 	}
-	testenv = env.NewWithConfig(envconf.New().WithNamespace(openmcp.Namespace))
-	openmcp.Verify(testenv) // <--- verify an existing environment instead of bootstrapping a new one
+	testenv = env.NewWithConfig(envconf.New().WithNamespace(openControlPlane.Namespace))
+	openControlPlane.Verify(testenv) // <--- verify an existing environment instead of bootstrapping a new one
 	os.Exit(testenv.Run(m))
 }
 ```
@@ -269,14 +269,14 @@ var promExt prometheus.Prometheus
 
 func TestMain(m *testing.M) {
 	promExt = prometheus.Prometheus{}
-	openmcp := setup.OpenMCPSetup{
+	openControlPlane := setup.OpenMCPSetup{
         // ...
 		Extensions: []extensions.Extension{
 			&promExt,
 		},
 	}
-	testenv = env.NewWithConfig(envconf.New().WithNamespace(openmcp.Namespace))
-	openmcp.Bootstrap(testenv)
+	testenv = env.NewWithConfig(envconf.New().WithNamespace(openControlPlane.Namespace))
+	openControlPlane.Bootstrap(testenv)
 	os.Exit(testenv.Run(m))
 }
 ```
@@ -289,14 +289,14 @@ var promExt prometheus.Prometheus
 
 func TestMain(m *testing.M) {
 	promExt = prometheus.Prometheus{}
-	openmcp := setup.OpenMCPSetup{ /* ... */ }
-	testenv = env.NewWithConfig(envconf.New().WithNamespace(openmcp.Namespace))
+	openControlPlane := setup.OpenMCPSetup{ /* ... */ }
+	testenv = env.NewWithConfig(envconf.New().WithNamespace(openControlPlane.Namespace))
 	testenv.Setup(func(ctx context.Context, c *envconf.Config) (context.Context, error) {
 		return ctx, promExt.Install(ctx, c)
 	}).Finish(func(ctx context.Context, c *envconf.Config) (context.Context, error) {
 		return ctx, promExt.Uninstall(ctx, c)
 	})
-	openmcp.Verify(testenv)
+	openControlPlane.Verify(testenv)
 	os.Exit(testenv.Run(m))
 }
 ```
