@@ -461,6 +461,8 @@ serviceprovider.StatusReady(obj)
 return ctrl.Result{}, nil
 ```
 
+A `HelmRelease` you just changed still shows the `Ready` condition of its previous spec until Flux reconciles it. Treat it as ready only when the `Ready` condition is `True` and its `observedGeneration` equals the object's `metadata.generation`. If Flux reports `Stalled=True`, it has stopped retrying: don't return `RequeueAfter` there. A spec change, or the periodic run, reconciles the object again.
+
 If the reconcile fails, return the error and leave `RequeueAfter` unset: controller-runtime retries failed reconciles with exponential backoff and ignores the result when an error is returned.
 
 Periodic work that is not tied to the state of the service object, for example renewing a ServiceAccount token, belongs in its own controller. See [Provide a ControlPlane Token to the Workload Cluster](./how-to-guides/02-controlplane-token.md).
