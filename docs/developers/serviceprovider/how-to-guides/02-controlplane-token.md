@@ -44,26 +44,26 @@ Minting the first token here means a pod that mounts the Secret as a required vo
 
 ## Step 2 — Register the token refresh controller
 
-In `main.go`, register a `tokenrefresh.Reconciler` for your service API type next to the `APIReconciler`:
+In `run.go`, register a `tokenrefresh.Reconciler` for your service API type next to the `APIReconciler`:
 
 ```go
-tokenRefresher := &tokenrefresh.Reconciler[*apiv1alpha1.FooService]{
+tokenRefresher := &tokenrefresh.Reconciler[*v1alpha1.Foo]{
  Client:              mgr.GetClient(),
  ServiceProviderName: "foo",
- NewObject:           func() *apiv1alpha1.FooService { return &apiv1alpha1.FooService{} },
+ NewObject:           func() *v1alpha1.Foo { return &v1alpha1.Foo{} },
  // read-only, the AccessRequests are owned by the APIReconciler
  Clusters: func(ctx context.Context, req reconcile.Request) (*clusters.Cluster, *clusters.Cluster, error) {
-  mcp, err := clusterAccessReconciler.MCPCluster(ctx, req)
+  mcp, err := clusterAccessReconciler.Access(ctx, req, "mcp")
   if err != nil {
    return nil, nil, err
   }
-  workload, err := clusterAccessReconciler.WorkloadCluster(ctx, req)
+  workload, err := clusterAccessReconciler.Access(ctx, req, "workload")
   if err != nil {
    return nil, nil, err
   }
   return mcp, workload, nil
  },
- Binding: func(ctx context.Context, obj *apiv1alpha1.FooService) (tokenrefresh.Binding, bool, error) {
+ Binding: func(ctx context.Context, obj *v1alpha1.Foo) (tokenrefresh.Binding, bool, error) {
   // the workload namespace is known once the main controller has assigned the instance ID
   if instance.GetID(obj) == "" {
    return tokenrefresh.Binding{}, false, nil
@@ -72,12 +72,11 @@ tokenRefresher := &tokenrefresh.Reconciler[*apiv1alpha1.FooService]{
  },
 }
 if err := tokenRefresher.SetupWithManager(mgr, "foo-token-refresh"); err != nil {
- setupLog.Error(err, "unable to create controller", "controller", "FooTokenRefresh")
- os.Exit(1)
+ return fmt.Errorf("unable to setup the token refresh controller: %w", err)
 }
 ```
 
-- `Clusters` resolves the `ControlPlane` and workload cluster of an object. Use the same cluster access reconciler as the `APIReconciler`, but only read from it.
+- `Clusters` resolves the `ControlPlane` and workload cluster of an object. Use the same cluster access reconciler as the `APIReconciler`, with the IDs you registered on it (`mcp` and `workload` in the template). `Access` only reads the existing AccessRequests, it never creates them.
 - `Binding` returns the ServiceAccount and the Secret of an object. Return `false` while they are not known yet; the controller retries after 10 seconds. Return an error if resolving them fails, for example when you read the `ProviderConfig` to find the namespace; controller-runtime then retries with backoff.
 - `Binding` must return the same pair you passed to `EnsureToken` in step 1. Share one function between both places.
 
