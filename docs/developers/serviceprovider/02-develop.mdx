@@ -17,8 +17,8 @@ Let's get started!
 
 A service provider consists of the following two major parts, similar to a regular kubernetes controller:
 
-- **A user-facing ServiceProviderAPI**: This allows end users to request a `DomainService` for a `ControlPlane`, e.g. `FooService` or `Velero`.
-- **A controller that reconciles the ServiceProviderAPI**: This controller manages the lifecycle of the provided `DomainService` and its API (such as `Foo` or the CRDs of Velero).
+- **A user-facing ServiceAPI**: This allows end users to request a `DomainService` for a `ControlPlane`, e.g. `FooService` or `Velero`.
+- **A controller that reconciles the ServiceAPI**: This controller manages the lifecycle of the provided `DomainService` and its API (such as `Foo` or the CRDs of Velero).
 
 For a visual overview of how these components fit into an OpenControlPlane installation, refer to the [service provider deployment model](https://openmcp-project.github.io/docs/about/design/service-provider#deployment-model).
 
@@ -29,7 +29,7 @@ A service provider operates across multiple clusters. The following table shows 
 | Code Access | Cluster | What lives there |
 |-------------|---------|------------------|
 | `r.PlatformCluster` | Platform Cluster | ProviderConfig (cluster-scoped); image pull secrets (in pod namespace); AccessRequests and kubeconfig secrets (in the per-tenant `mcp--<uuid>` namespace) |
-| `r.OnboardingCluster` | Onboarding Cluster | ServiceProviderAPI objects in `project-<p>--ws-<w>` workspace namespaces |
+| `r.OnboardingCluster` | Onboarding Cluster | ServiceAPI objects in `project-<p>--ws-<w>` workspace namespaces |
 | `clusters.MCPCluster` | ControlPlane cluster (per tenant) | DomainServiceAPI CRDs and deployed resources in a namespace you choose (e.g., `crossplane-system`) |
 | `clusters.WorkloadCluster` | Workload Cluster (shared, optional) | DomainService controller workloads in a namespace you choose |
 
@@ -115,9 +115,9 @@ The service provider template is built with [kubebuilder](https://book.kubebuild
 
 If you are new to implementing Kubernetes controllers, consider completing [building a CronJob tutorial](https://book.kubebuilder.io/cronjob-tutorial/cronjob-tutorial.html) before returning to this guide. The rest of this guide highlights the most important steps to create a service provider and the differences compared to a regular Kubernetes controller.
 
-## Create your ServiceProviderAPI
+## Create your ServiceAPI
 
-The ServiceProviderAPI type defines the options available to end users when consuming your managed service offering. This API is watched by your `ServiceProviderReconciler`. The template starts with a simple example field:
+The ServiceAPI type defines the options available to end users when consuming your managed service offering. This API is watched by your `ServiceProviderReconciler`. The template starts with a simple example field:
 
 ```go
 // FooServiceSpec defines the desired state of FooService
@@ -278,7 +278,7 @@ Finally, ensure that the synchronized image pull secrets are [referenced in any 
 
 If your service provider references secrets on the platform cluster (e.g. image pull secrets configured in the `ProviderConfig`), you may want to automatically trigger reconciliation when those secrets change. The [opencontrolplane-runtime](https://github.com/openmcp-project/opencontrolplane-runtime) provides an optional `serviceprovider.SecretWatcher` interface for this purpose.
 
-When enabled, the runtime watches Kubernetes `Secret` objects in a configured namespace on the platform cluster. Whenever a secret changes, it calls your `IsReferencedSecret` method to determine whether the change is relevant. If it is, all `ServiceProviderAPI` objects are re-enqueued for reconciliation, ensuring that your provider picks up the updated secret data.
+When enabled, the runtime watches Kubernetes `Secret` objects in a configured namespace on the platform cluster. Whenever a secret changes, it calls your `IsReferencedSecret` method to determine whether the change is relevant. If it is, all `ServiceAPI` objects are re-enqueued for reconciliation, ensuring that your provider picks up the updated secret data.
 
 ### Generate with the template
 
@@ -334,7 +334,7 @@ The watch is only active when both conditions are met:
 1. Your reconciler implements the `serviceprovider.SecretWatcher` interface
 2. `SecretNamespace` is configured with a non-empty namespace
 
-When a referenced secret changes, the runtime lists all `ServiceProviderAPI` objects from the onboarding cluster and enqueues them for reconciliation. This ensures every service instance picks up the latest secret data during its next reconcile cycle.
+When a referenced secret changes, the runtime lists all `ServiceAPI` objects from the onboarding cluster and enqueues them for reconciliation. This ensures every service instance picks up the latest secret data during its next reconcile cycle.
 
 ## Edit the ServiceProviderReconciler
 
@@ -394,7 +394,7 @@ type FooServiceReconciler struct {
 }
 ```
 
-Any update to either the `ServiceProviderAPI` or `ProviderConfig` triggers reconciliation.
+Any update to either the `ServiceAPI` or `ProviderConfig` triggers reconciliation.
 
 ### Delete Operation
 
@@ -427,15 +427,15 @@ func (r *FooServiceReconciler) Delete(ctx context.Context, obj *apiv1alpha1.FooS
 
 End users interact with two clusters in this context:
 
-- The **Onboarding cluster**, where they create the `ServiceProviderAPI` object that requests the service. This object is controlled by the service provider.
+- The **Onboarding cluster**, where they create the `ServiceAPI` object that requests the service. This object is controlled by the service provider.
 - The tenant **`ControlPlane` cluster**, where they create domain custom resources (e.g. `GitRepository`, `Bucket`, `ExternalSecret`) of the CRDs your provider installs. These CRs are controlled by the domain controllers your provider manages.
 
-A naive `Delete` implementation removes those domain CRDs from the `ControlPlane` cluster as soon as the user deletes the `ServiceProviderAPI` object on the Onboarding cluster. If the domain controller does not protect its CRs with finalizers removing the CRDs while user instances still exist may orphan those resources and leave external systems (object storage, git repositories, secrets in vaults) outside platform control.
+A naive `Delete` implementation removes those domain CRDs from the `ControlPlane` cluster as soon as the user deletes the `ServiceAPI` object on the Onboarding cluster. If the domain controller does not protect its CRs with finalizers removing the CRDs while user instances still exist may orphan those resources and leave external systems (object storage, git repositories, secrets in vaults) outside platform control.
 
 A service provider can improve the user experience and prevent silent data loss by blocking its own deletion until the user has cleaned up the domain CRs first. Quality criterion [Deletion behaviour](./quality-criteria#1-deletion-behaviour) asks providers to do this whenever the underlying domain controller lacks its own deletion safeguards. The expected flow inside `Delete`:
 
 1. Look up the user's domain custom resources on `clusters.MCPCluster` for the CRDs your provider installs (e.g. `GitRepository` for a Flux provider, `ClusterPolicy` for a Kyverno provider).
-2. If any are still there, set `Status.Phase = Terminating` on the `ServiceProviderAPI` object, add a condition that names the kinds blocking deletion, and requeue. Skip the rest of `Delete`.
+2. If any are still there, set `Status.Phase = Terminating` on the `ServiceAPI` object, add a condition that names the kinds blocking deletion, and requeue. Skip the rest of `Delete`.
 3. If none are left, run your normal teardown.
 
 :::warning
@@ -907,7 +907,7 @@ At the time of this writing, a flux provider implementation is in the works.
 
 Simply create a `HelmRelease` object with all the bells whistles set using the `ProviderConfig` optionally.
 
-Here is a plain example of an `OCIRepository` pointing to a configurable URL with a configurable version coming from either the `ServiceProviderAPI`:
+Here is a plain example of an `OCIRepository` pointing to a configurable URL with a configurable version coming from either the `ServiceAPI`:
 
 ```go
 // createOciRepository creates a repository pointing to the helm repo containing the to be deployed chart.

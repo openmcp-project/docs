@@ -26,7 +26,7 @@ This document outlines the `ServiceProvider` domain and its technical considerat
 
 ## Domain
 
-A `ServiceProvider` enables platform operators to offer managed `DomainServices` to end users. A `DomainService` is a third-party service that delivers its functionality to end users through a `DomainServiceAPI`.
+A `ServiceProvider` enables platform operators to offer managed `DomainServices` that end users can request for their `ControlPlane`. A `DomainService` is a third-party service that delivers its functionality to end users through a `DomainServiceAPI`.
 
 For example, consider an OpenControlPlane installation that aims to provide [Crossplane](https://www.crossplane.io/) as a managed service to its end users. Let's assume that end users specifically want to use the `Object` API of [provider-kubernetes](https://github.com/crossplane-contrib/provider-kubernetes), to create Kubernetes objects on their own Kubernetes clusters without the need to manage Crossplane themselves.
 
@@ -47,21 +47,28 @@ The following subsections describe the objects that a `ServiceProvider` introduc
 
 ### API
 
-A `ServiceProvider` defines a `ServiceProviderAPI` to allow end users to request managed service. It is important to distinguish between `ServiceProviderAPI` and `DomainServiceAPI`.
+A `ServiceProvider` defines a `ServiceAPI` to allow end users to request a managed service. It is important to distinguish between `ServiceAPI` and `DomainServiceAPI`.
 
 ```mermaid
 graph LR
     USR[EndUser]
-    SPA[ServiceProviderAPI]
+    CP[ControlPlane]
+    SPA[ServiceAPI]
+    DS[DomainService]
     DSA[DomainServiceAPI]
-    USR -->|manages instances|SPA
-    USR -->|manages instances|DSA
+    USR -->|uses|SPA
+    USR -->|uses|DSA
+    SPA ---|references|CP
+    SPA -->| results in|DS
+    DS -->| provides|DSA
 ```
 
 While both are end user facing, they serve different purposes:
 
-- The `ServiceProviderAPI` allows end users to request a `DomainService` and gain access to its `DomainServiceAPI`.
+- The `ServiceAPI` allows end users to request a `DomainService` and gain access to its `DomainServiceAPI`.
 - The `DomainServiceAPI` delivers direct value to end users by providing the functionality of a `DomainService`.
+
+The service provider is responsible for managing the `DomainService` and `DomainServiceAPI` for each `ServiceAPI` instance.
 
 ```mermaid
 sequenceDiagram
@@ -71,7 +78,7 @@ sequenceDiagram
     participant ds as DomainService
 
     %% messages
-    usr->>sp: request domain service through ServiceProviderAPI
+    usr->>sp: request domain service through ServiceAPI
     sp->>ds: deploys
     sp-->>usr: installs DomainServiceAPI in user ControlPlane
     usr->>ds: uses domain service through DomainServiceAPI
@@ -79,14 +86,14 @@ sequenceDiagram
 
 ### Config
 
-A `ServiceProvider` defines a `ServiceProviderConfig` that contains provider-specific operational settings, allowing platform operators to configure a provider for different deployment scenarios. One scenario could be to specify pull secrets for operations in private or air-gapped environments. A `ServiceProviderConfig` does **not** configure valid end-user input values to define different service offerings for different tenants (see [Service Discovery and Access Management](#service-discovery-and-access-management)).
+A `ServiceProvider` defines a `ProviderConfig` that contains provider-specific operational settings, allowing platform operators to configure a provider for different deployment scenarios. One scenario could be to specify pull secrets for operations in private or air-gapped environments. A `ProviderConfig` does **not** configure valid end-user input values to define different service offerings for different tenants (see [Service Discovery and Access Management](#service-discovery-and-access-management)).
 
 ```mermaid
 graph LR
     %% PlatformOperator
     OP[PlatformOperator]
     SP[ServiceProvider]
-    SPA[ServiceProviderAPI]
+    SPA[ServiceAPI]
     SPC[ProviderConfig]
     OP -->|manages instances|SP
     OP -->|manages instances|SPC
@@ -99,30 +106,49 @@ All operator tasks may be partially or fully automated.
 The `ServiceProvider` object itself is a higher level platform concept that is described in the corresponding `PlatformService`, i.e. [openmcp-operator](https://github.com/openmcp-project/openmcp-operator). The `ServiceProvider` handles deployment concerns (image, replicas, pull secrets for the controller), while `ProviderConfig` handles runtime operational concerns (poll intervals, timeouts, controller features).
 :::
 
+### Lifecycle
+
+The lifecycle of a service is managed through its `ServiceAPI`. Deleting a `ControlPlane` cascades deletion to all of its services.
+If an update requests an upgrade of the underlying domain service, the service provider must verify the upgrade is safe before applying it.
+
+A domain service upgrade requires the following validations:
+
+1. Is the upgrade allowed by the domain service? This is domain-specific knowledge, independent of OpenControlPlane.
+2. Is the upgrade allowed in the context of the current OpenControlPlane environment? This depends on the configuration provided by the platform owner.
+3. Is the upgrade allowed for this user? This depends on the `DomainServiceAPI` usage on the referenced `ControlPlane`.
+
+:::info
+Service provider upgrade semantics are currently under [discussion](https://github.com/orgs/openmcp-project/discussions/46).
+:::
+
+:::info
+Note that if a platform owner deletes a `ServiceProvider`, the [openmcp-operator](https://github.com/openmcp-project/openmcp-operator) currently does not offboard existing services. The `ServiceAPI` objects remain on the onboarding cluster but are no longer reconciled by the service provider. The `DomainService` and its `DomainServiceAPI` resources are unaffected.
+:::
+
 ### Service Discovery and Access Management
 
 End users need to be aware of a) the available managed services, and b) valid input values to consume a service offering.
 
-A) The available service offerings are made visible by installing the `ServiceProviderAPI` on the `OnboardingCluster` (see [deployment model](#deployment-model)). This ensures that any platform tenant is aware of all available `ServiceProviderAPIs`. In other words, the platform does not hide its end-user-facing feature set, even if a user belongs to a tenant that cannot successfully consume a specific `ServiceProviderAPI`.
+A) The available service offerings are made visible by installing the `ServiceAPI` on the `OnboardingCluster` (see [deployment model](#deployment-model)). This ensures that any platform tenant is aware of all available `ServiceAPIs`. In other words, the platform does not hide its end-user-facing feature set, even if a user belongs to a tenant that cannot successfully consume a specific `ServiceAPI`.
 
-B) Valid input values are communicated through a yet-to-be-defined 'Marketplace'-like API provided by a `PlatformService` (more information with regard to [Discoverability of OpenControlPlane components](https://github.com/openmcp-project/backlog/issues/384)). Note: This is still work in progress and outside the scope of this document.
+B) Valid input values are communicated through a yet-to-be-defined 'Marketplace'-like API provided by a `PlatformService` (more information with regard to [Discoverability of OpenControlPlane components](https://open-control-plane.io/adrs/2026/06/08/discoverable-components)). Note: This is still work in progress and outside the scope of this document.
 
 ### Deployment Model
 
-A `ServiceProvider` runs on the `PlatformCluster` and reconcile its `ServiceProviderAPI` on the `OnboardingCluster`. It deploys a `DomainService` on either a `WorkloadCluster` or `MCPCluster`, which then reconciles the `DomainServiceAPI`.
+A `ServiceProvider` runs on the `PlatformCluster` and reconcile its `ServiceAPI` on the `OnboardingCluster`. It deploys a `DomainService` on either a `WorkloadCluster` or `MCPCluster`, which then reconciles the `DomainServiceAPI`.
 
 ```mermaid
 graph TD
     %% Onboarding Cluster
     subgraph OnboardingCluster
-        SPAPI[ServiceProviderAPI]
+        SPAPI[ServiceAPI]
     end
 
     %% Platform Cluster
     subgraph PlatformCluster
         SPO[openmcp-operator]
         SP[ServiceProvider]
-        SPC[ServiceProviderConfig]
+        SPC[ProviderConfig]
     end
 
     %% ControlPlane Cluster
@@ -174,10 +200,10 @@ A `ServiceProvider` is considered healthy if both its `API` and `Run` components
 The following validation flow validates that a `ServiceProvider` is functioning as expected:
 
 0. SETUP: Create test environment by installing any `ServiceProvider` prerequisite: a) create `PlatformCluster` with kind, b) install [openmcp-operator](https://github.com/openmcp-project/openmcp-operator) and [cluster-provider-kind](https://github.com/openmcp-project/cluster-provider-kind) and wait for everything to become available
-1. ASSESS: Request `ServiceProvider` and wait for `ServiceProvider` deployment and `ServiceProviderAPI` to become available
-2. ASSESS: Consume `ServiceProviderAPI` to provision a `DomainService` and wait for the `DomainService` and `DomainServiceAPI` to become available
+1. ASSESS: Request `ServiceProvider` and wait for `ServiceProvider` deployment and `ServiceAPI` to become available
+2. ASSESS: Consume `ServiceAPI` to provision a `DomainService` and wait for the `DomainService` and `DomainServiceAPI` to become available
 3. ASSESS: Consume the `DomainServiceAPI` and validate that the `DomainService` is functioning as expected
-4. ASSESS: Delete the `ServiceProviderAPI` object and wait for the `DomainService` deployment and `DomainServiceAPI` to be successfully removed
+4. ASSESS: Delete the `ServiceAPI` object and wait for the `DomainService` deployment and `DomainServiceAPI` to be successfully removed
 5. TEARDOWN: Delete the `ServiceProvider` and clean up by deleting the test environment components
 
 ## Runtime
@@ -188,29 +214,29 @@ The `service-provider-runtime` is built on top of `controller-runtime` and intro
 
 The following table provides a simplified overview of the layers within a `ServiceProvider` controller:
 
-| Layer                           | Description                                                                                             | Target Audience             |
-| :------------------------------ | :------------------------------------------------------------------------------------------------------ | :-------------------------- |
-| Service Provider                | Defines `ServiceProviderAPI`/`ServiceProviderConfig` and implements service-provider-runtime operations | Service provider developers |
-| service-provider-runtime        | Defines ServiceProvider reconciliation semantics                                                        | Platform developers         |
-| multicluster/controller-runtime | Defines generic reconciliation semantics                                                                | Out of scope                |
-| Kubernetes API machinery        | Kubernetes essentials                                                                                   | Out of scope                |
+| Layer                           | Description                                                                              | Target Audience             |
+| :------------------------------ | :--------------------------------------------------------------------------------------- | :-------------------------- |
+| Service Provider                | Defines `ServiceAPI`/`ProviderConfig` and implements service-provider-runtime operations | Service provider developers |
+| service-provider-runtime        | Defines ServiceProvider reconciliation semantics                                         | Platform developers         |
+| multicluster/controller-runtime | Defines generic reconciliation semantics                                                 | Out of scope                |
+| Kubernetes API machinery        | Kubernetes essentials                                                                    | Out of scope                |
 
 ### Functionality
 
 This section outlines the main functionality implemented within the runtime. Currently, the focus is on establishing consistency across `ServiceProvider` implementations. However, this section can be extended in the future to include more generic `ServiceProvider` concepts that are handled within the runtime.
 
-Main tasks towards ControlPlane/Workload Clusters (based on watching the `ServiceProviderAPI`):
+Main tasks towards ControlPlane/Workload Clusters (based on watching the `ServiceAPI` and regular requeuing to detect domain service drift):
 
-- Observe Service Deployment (Drift Detection) -> IN: context, apiObject, reconcileScope; OUT: bool[exists, drift], error
-- Create Service Deployment (Init Lifecycle) -> IN: context, apiObject, reconcileScope; OUT: error
-- Update Service Deployment (Reconcile Drift) -> IN: context, apiObject, reconcileScope; OUT: error
-- Delete Service Deployment (End Lifecycle) -> IN: context, apiObject, reconcileScope; OUT: error
+- Observe Service Deployment (Reconcile Domain Service Drift) -> IN: context, apiObject, reconcileScope; OUT: result, error
+- Create Service Deployment (Init Lifecycle) -> IN: context, apiObject, reconcileScope; OUT: result, error
+- Update Service Deployment (Reconcile Drift) -> IN: context, apiObject, reconcileScope; OUT: result, error
+- Delete Service Deployment (End Lifecycle) -> IN: context, apiObject, reconcileScope; OUT: result, error
 
-In this context, `reconcileScope` holds the `ServiceProviderConfig` and provides clients to access onboarding, ControlPlane and workload clusters.
+In this context, `reconcileScope` holds the `ProviderConfig` and provides clients to access onboarding, ControlPlane and workload clusters; `result` is a controller-runtime reconcile result.
 
 Main tasks towards Platform Cluster:
 
-- Resolve `ServiceProviderConfig`. If no `ServiceProviderConfig` can be resolved, the service request will fail.
+- Resolve `ProviderConfig`. If no `ProviderConfig` can be resolved, the service request will fail.
 
 ### Reconcile Sequence
 
@@ -233,7 +259,7 @@ sequenceDiagram
 ```
 
 :::info
-The validation of a `ServiceProviderConfig`, if required, is part of `ServiceProvider` layer and not the runtime layer.
+The validation of a `ProviderConfig`, if required, is part of `ServiceProvider` layer and not the runtime layer.
 :::
 
 ## Related Artifacts
@@ -296,7 +322,7 @@ graph TD
 
 ### Ideas
 
-- `SoftDelete` platform concept. A `managed` service can transition to a `unmanaged` service by soft deleting its corresponding `ServiceProviderConfig` without losing the `DomainService`. This way a tenant could offboard itself partially or entirely from the platform without losing the provisioned infrastructure. This obviously depends on the ownership model of the infrastructure.
+- `SoftDelete` platform concept. A `managed` service can transition to a `unmanaged` service by soft deleting its corresponding `ProviderConfig` without losing the `DomainService`. This way a tenant could offboard itself partially or entirely from the platform without losing the provisioned infrastructure. This obviously depends on the ownership model of the infrastructure.
 - Distinguish between `Run` and `API` artifacts on all platform layers
 
 ### Terminology
