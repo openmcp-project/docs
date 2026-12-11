@@ -17,8 +17,8 @@ Let's get started!
 
 A service provider consists of the following two major parts, similar to a regular kubernetes controller:
 
-- **A user-facing ServiceAPI**: This allows end users to request a `DomainService` for a `ControlPlane`, e.g. `FooService` or `Velero`.
-- **A controller that reconciles the ServiceAPI**: This controller manages the lifecycle of the provided `DomainService` and its API (such as `Foo` or the CRDs of Velero).
+- **A user-facing ServiceAPI**: This allows end users to request a domain service for a `ControlPlane`, e.g. `FooService` or `Velero`.
+- **A controller that reconciles the ServiceAPI**: This controller manages the lifecycle of the provided domain service and its API (such as `Foo` or the CRDs of Velero).
 
 For a visual overview of how these components fit into an OpenControlPlane installation, refer to the [service provider deployment model](https://openmcp-project.github.io/docs/about/design/service-provider#deployment-model).
 
@@ -30,8 +30,8 @@ A service provider operates across multiple clusters. The following table shows 
 |-------------|---------|------------------|
 | `r.PlatformCluster` | Platform Cluster | ProviderConfig (cluster-scoped); image pull secrets (in pod namespace); AccessRequests and kubeconfig secrets (in the per-tenant `mcp--<uuid>` namespace) |
 | `r.OnboardingCluster` | Onboarding Cluster | ServiceAPI objects in `project-<p>--ws-<w>` workspace namespaces |
-| `clusters.MCPCluster` | ControlPlane cluster (per tenant) | DomainServiceAPI CRDs and deployed resources in a namespace you choose (e.g., `crossplane-system`) |
-| `clusters.WorkloadCluster` | Workload Cluster (shared, optional) | DomainService controller workloads in a namespace you choose |
+| `clusters.MCPCluster` | ControlPlane cluster (per tenant) | [DomainServiceAPI](01-design.mdx#api) CRDs and deployed resources in a namespace you choose (e.g., `crossplane-system`) |
+| `clusters.WorkloadCluster` | Workload Cluster (shared, optional) | domain service controller workloads in a namespace you choose |
 
 :::info
 In the previous table, `r` refers to the receiver of the [CreateOrUpdate](#createorupdate-operation) and [Delete](#delete-operation) methods, while `clusters` refers to the parameter of type `ClusterContext`.

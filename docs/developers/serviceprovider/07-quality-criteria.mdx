@@ -5,7 +5,7 @@ id: quality-criteria
 
 # Quality Criteria
 
-This page defines the quality criteria a `ServiceProvider` should aim for to be ready for use in different kinds of OpenControlPlane landscapes, from early-stage experiments to production environments with corporate compliance requirements.
+This page defines the quality criteria a [Service Provider](01-design.mdx#domain) should aim for to be ready for use in different kinds of OpenControlPlane landscapes, from early-stage experiments to production environments with corporate compliance requirements.
 
 Use this page as a starting point: it tells you which criteria to implement and helps you understand what maturity level your service provider is at.
 
@@ -59,7 +59,7 @@ The [openmcp-project/build](https://github.com/openmcp-project/build) repository
 
 ### 7. Testing
 
-The service provider is tested against a real cluster covering the full lifecycle: install, reconcile, and delete a `DomainService` in a `ControlPlane`. The [openmcp-testing](https://github.com/openmcp-project/openmcp-testing) framework provides tooling for this within the OpenControlPlane ecosystem. A dedicated integration test suite to verify that a service provider is well-behaved is planned for the future.
+The service provider is tested against a real cluster covering the full lifecycle: install, reconcile, and delete a [domain service](01-design.mdx#domain) in a `ControlPlane`. The [openmcp-testing](https://github.com/openmcp-project/openmcp-testing) framework provides tooling for this within the OpenControlPlane ecosystem. A dedicated integration test suite to verify that a service provider is well-behaved is planned for the future.
 
 ### 8. Private OCI registry support
 
