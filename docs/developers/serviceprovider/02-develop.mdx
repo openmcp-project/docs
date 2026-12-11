@@ -84,7 +84,7 @@ This test bootstraps a complete local OpenControlPlane installation with all req
 
 - **The platform cluster** where your service provider is managed by the [openmcp-operator](https://github.com/openmcp-project/openmcp-operator)
 - **The onboarding cluster** where end users request the domain service you provider offers.
-- **A ControlPlane cluster** where your service provider installs its [DomainServiceAPI](https://openmcp-project.github.io/docs/about/design/service-provider#api) and optionally its workload.
+- **A ControlPlane cluster** where your service provider installs its [DomainServiceAPI](01-design.mdx#api) and optionally its workload.
 - **An optional workload cluster**, provisioned when using the template flag `workloadcluster=true`. Your service provider then requests a workload cluster from the `openmcp-operator` to deploy its workload outside the ControlPlane. This will result in another kind cluster.
 
 :::info
