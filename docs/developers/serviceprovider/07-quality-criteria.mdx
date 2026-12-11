@@ -5,7 +5,7 @@ id: quality-criteria
 
 # Quality Criteria
 
-This page defines the quality criteria a `ServiceProvider` should aim for to be ready for use in different kinds of OpenControlPlane landscapes, from early-stage experiments to production environments with corporate compliance requirements.
+This page defines the quality criteria a [Service Provider](01-design.mdx#domain) should aim for to be ready for use in different kinds of OpenControlPlane landscapes, from early-stage experiments to production environments with corporate compliance requirements.
 
 Use this page as a starting point: it tells you which criteria to implement and helps you understand what maturity level your service provider is at.
 
@@ -25,19 +25,19 @@ The tiers are a rough indicator of maturity and will gain more meaning over time
 
 ### 1. Deletion behaviour
 
-When a user requests to uninstall a service through the `ServiceProviderAPI`, the service provider must not blindly remove the service and its CRDs from the managed `ControlPlane`. Services like Crossplane, Flux, or ESO install CRDs into the `ControlPlane`, and users may have created instances of those CRDs. Deleting the CRDs while custom resources still exist would leave those resources orphaned in the cluster or cause managed resources in external systems to escape the platform's control.
+When a user requests to uninstall a service through the `ServiceAPI`, the service provider must not blindly remove the service and its CRDs from the managed `ControlPlane`. Services like Crossplane, Flux, or ESO install CRDs into the `ControlPlane`, and users may have created instances of those CRDs. Deleting the CRDs while custom resources still exist would leave those resources orphaned in the cluster or cause managed resources in external systems to escape the platform's control.
 
 Before uninstalling, the service provider checks whether any custom resources belonging to the domain service still exist on the managed `ControlPlane`. If they do, the provider blocks deletion and surfaces a clear message explaining what needs to be cleaned up first.
 
 ### 2. Status reporting and error messages
 
-Every `ServiceProviderAPI` reconciled by the service provider carries a `Status.Phase` (`Ready` / `Progressing` / `Terminating`) and typed `Conditions` (at minimum `Ready`, plus type-specific ones). Conditions follow the `metav1.Condition` shape with `reason` and `message`. See the [status reporting guidelines](/developers/general#status-reporting) for the expected conventions.
+Every `ServiceAPI` reconciled by the service provider carries a `Status.Phase` (`Ready` / `Progressing` / `Terminating`) and typed `Conditions` (at minimum `Ready`, plus type-specific ones). Conditions follow the `metav1.Condition` shape with `reason` and `message`. See the [status reporting guidelines](/developers/general#status-reporting) for the expected conventions.
 
-When reconciliation fails, the cause appears on a Condition's `message` and as a Kubernetes Event on the `ServiceProviderAPI`. Messages are actionable: they name the missing or invalid input, or the underlying system that failed.
+When reconciliation fails, the cause appears on a Condition's `message` and as a Kubernetes Event on the `ServiceAPI`. Messages are actionable: they name the missing or invalid input, or the underlying system that failed.
 
 ### 3. Operation annotations
 
-The service provider honours the [operation annotations](/developers/general#operation-annotations) defined in the controller guidelines. These annotations allow platform owners and end users to pause or force-reconcile a `ServiceProviderAPI` or `ServiceProviderConfig` without modifying its spec.
+The service provider honours the [operation annotations](/developers/general#operation-annotations) defined in the controller guidelines. These annotations allow platform owners and end users to pause or force-reconcile a `ServiceAPI` or `ProviderConfig` without modifying its spec.
 
 :::tip
 If you use the `opencontrolplane-runtime` package, this behaviour is implemented centrally in [`pkg/serviceprovider/apireconciler.go`](https://github.com/openmcp-project/opencontrolplane-runtime/blob/main/pkg/serviceprovider/apireconciler.go).
@@ -59,7 +59,7 @@ The [openmcp-project/build](https://github.com/openmcp-project/build) repository
 
 ### 7. Testing
 
-The service provider is tested against a real cluster covering the full lifecycle: install, reconcile, and delete a `DomainService` in a `ControlPlane`. The [openmcp-testing](https://github.com/openmcp-project/openmcp-testing) framework provides tooling for this within the OpenControlPlane ecosystem. A dedicated integration test suite to verify that a service provider is well-behaved is planned for the future.
+The service provider is tested against a real cluster covering the full lifecycle: install, reconcile, and delete a [domain service](01-design.mdx#domain) in a `ControlPlane`. The [openmcp-testing](https://github.com/openmcp-project/openmcp-testing) framework provides tooling for this within the OpenControlPlane ecosystem. A dedicated integration test suite to verify that a service provider is well-behaved is planned for the future.
 
 ### 8. Private OCI registry support
 
