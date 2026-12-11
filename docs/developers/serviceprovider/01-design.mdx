@@ -217,13 +217,13 @@ The following table provides a simplified overview of the layers within a Servic
 | Layer                           | Description                                                                              | Target Audience             |
 | :------------------------------ | :--------------------------------------------------------------------------------------- | :-------------------------- |
 | Service Provider                | Defines `ServiceAPI`/`ProviderConfig` and implements service-provider-runtime operations | Service Provider developers |
-| service-provider-runtime        | Defines ServiceProvider reconciliation semantics                                         | Platform developers         |
+| service-provider-runtime        | Defines Service Provider reconciliation semantics                                        | Platform developers         |
 | multicluster/controller-runtime | Defines generic reconciliation semantics                                                 | Out of scope                |
 | Kubernetes API machinery        | Kubernetes essentials                                                                    | Out of scope                |
 
 ### Functionality
 
-This section outlines the main functionality implemented within the runtime. Currently, the focus is on establishing consistency across `ServiceProvider` implementations. However, this section can be extended in the future to include more generic `ServiceProvider` concepts that are handled within the runtime.
+This section outlines the main functionality implemented within the runtime. Currently, the focus is on establishing consistency across Service Provider implementations. However, this section can be extended in the future to include more generic Service Provider concepts that are handled within the runtime.
 
 Main tasks towards ControlPlane/Workload Clusters (based on watching the `ServiceAPI` and regular requeuing to detect domain service drift):
 
