@@ -113,6 +113,7 @@ const config: Config = {
       logo: {
         alt: 'OpenControlPlane Logo',
         src: 'img/opencontrolplane-icon-color.svg',
+        srcDark: 'img/opencontrolplane-icon-color-dark.svg',
       },
       items: [
         {
