@@ -11,12 +11,12 @@ OpenControlPlane spans multiple Kubernetes clusters, each with its own namespace
 
 OpenControlPlane uses four types of clusters, each with a distinct role:
 
-| Cluster | Purpose | Primary Audience |
-|---------|---------|-----------------|
-| **Onboarding** | User-facing API surface for managing Projects, Workspaces, and ControlPlanes | End users |
-| **Platform** | Runs all operators (openmcp-operator, service providers, cluster providers) and manages per-tenant resources | Platform operators, service provider developers |
-| **ControlPlane** | Per-tenant lightweight Kubernetes cluster | End users |
-| **Workload** | Shared multi-tenant cluster for running DomainService controllers (optional) | Service provider developers |
+| Cluster          | Purpose                                                                                                      | Primary Audience                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| **Onboarding**   | User-facing API surface for managing Projects, Workspaces, and ControlPlanes                                 | End users                                       |
+| **Platform**     | Runs all operators (openmcp-operator, service providers, cluster providers) and manages per-tenant resources | Platform operators, service provider developers |
+| **ControlPlane** | Per-tenant lightweight Kubernetes cluster                                                                    | End users                                       |
+| **Workload**     | Shared multi-tenant cluster for running DomainService controllers (optional)                                 | Service provider developers                     |
 
 ## Namespace Model
 
@@ -30,7 +30,7 @@ config:
 ---
 graph LR
     subgraph OnboardingCluster["Onboarding"]
-        ON1["<b>project-platform-team</b><br/>Workspaces, ServiceProviderAPIs"]
+        ON1["<b>project-platform-team</b><br/>Workspaces, ServiceAPIs"]
         ON2["<b>project-platform-team--ws-dev</b><br/>ControlPlane resources"]
     end
 
@@ -61,9 +61,9 @@ graph LR
 
 The Onboarding Cluster is the entry point for end users. Namespaces follow a hierarchical pattern:
 
-| Namespace | Created By | Contains |
-|-----------|-----------|----------|
-| `project-<project-name>` | Creating a `Project` | Workspaces, project-scoped resources |
+| Namespace                                     | Created By             | Contains                                    |
+| --------------------------------------------- | ---------------------- | ------------------------------------------- |
+| `project-<project-name>`                      | Creating a `Project`   | Workspaces, project-scoped resources        |
 | `project-<project-name>--ws-<workspace-name>` | Creating a `Workspace` | `ControlPlane` resources, service resources |
 
 
@@ -77,10 +77,10 @@ For example, a project named `platform-team` with a workspace `dev` results in:
 
 The Platform Cluster runs all operators. Tenant resources are isolated using namespaces:
 
-| Namespace | Purpose |
-|-----------|---------|
-| `openmcp-system` | System namespace where all provider pods (service providers, cluster providers, platform services) and the openmcp-operator run |
-| `mcp--<uuid>` | One per ControlPlane tenant. Auto-generated using a deterministic SHAKE128 hash of the ControlPlane name and namespace. Contains AccessRequests, ClusterRequests, and kubeconfig secrets scoped to that tenant |
+| Namespace        | Purpose                                                                                                                                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openmcp-system` | System namespace where all provider pods (service providers, cluster providers, platform services) and the openmcp-operator run                                                                                |
+| `mcp--<uuid>`    | One per ControlPlane tenant. Auto-generated using a deterministic SHAKE128 hash of the ControlPlane name and namespace. Contains AccessRequests, ClusterRequests, and kubeconfig secrets scoped to that tenant |
 
 The `mcp--<uuid>` namespaces are created and managed automatically by the platform.
 
@@ -92,8 +92,8 @@ The `POD_NAMESPACE` environment variable, available to all provider pods, refers
 
 Each tenant gets a dedicated ControlPlane cluster — a lightweight Kubernetes cluster with its own API server and data store. This provides the strongest isolation boundary between tenants.
 
-| Namespace | Purpose |
-|-----------|---------|
+| Namespace                                                                     | Purpose                                                         |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Service-specific (e.g., `crossplane-system`, `ls-system-<id>`, `flux-system`) | Resources deployed by service providers and platform components |
 
 Each service provider chooses its own namespace on the ControlPlane cluster — there is no single default namespace convention. For example, Crossplane uses the fixed namespace `crossplane-system`, while Landscaper derives an instance-specific namespace like `ls-system-<id>`. When building a new service provider, you decide which namespace to deploy your resources into.
@@ -104,8 +104,8 @@ Workload Clusters are shared multi-tenant clusters. Multiple service instances f
 
 Each service provider must use a unique namespace per tenant service instance. For example, by [hashing the tenant resource's name and namespace into an instance ID](#service-provider-landscaper-controlplane--workload-cluster) and using it as a namespace suffix.
 
-| Namespace | Purpose |
-|-----------|---------|
+| Namespace                                           | Purpose                                         |
+| --------------------------------------------------- | ----------------------------------------------- |
 | `<provider>-<instance-id>` (e.g., `ls-system-<id>`) | Service provider workloads, isolated per tenant |
 
 :::info
@@ -118,24 +118,24 @@ The following examples show how two production service providers use namespaces 
 
 ### service-provider-crossplane (ControlPlane-only, no Workload Cluster)
 
-| Cluster | Namespace | What goes there |
-|---------|-----------|-----------------|
-| **Platform** | pod namespace (typically `openmcp-system`) | Provider pod; source for image pull secrets |
-| **Platform** | `mcp--<uuid>` (tenant namespace) | HelmRelease + OCIRepository for Flux; AccessRequest + kubeconfig secret; chart pull secrets |
-| **Onboarding** | `project-<p>--ws-<w>` | `Crossplane` ServiceProviderAPI objects |
-| **ControlPlane** | `crossplane-system` (fixed) | Crossplane pods, provider pods, image pull secrets (copied from platform) |
+| Cluster          | Namespace                                  | What goes there                                                                             |
+| ---------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| **Platform**     | pod namespace (typically `openmcp-system`) | Provider pod; source for image pull secrets                                                 |
+| **Platform**     | `mcp--<uuid>` (tenant namespace)           | HelmRelease + OCIRepository for Flux; AccessRequest + kubeconfig secret; chart pull secrets |
+| **Onboarding**   | `project-<p>--ws-<w>`                      | `Crossplane` ServiceAPI objects                                                             |
+| **ControlPlane** | `crossplane-system` (fixed)                | Crossplane pods, provider pods, image pull secrets (copied from platform)                   |
 
 Image pull secrets are copied from the pod namespace on the Platform Cluster to `crossplane-system` on the ControlPlane cluster.
 
 ### service-provider-landscaper (ControlPlane + Workload Cluster)
 
-| Cluster | Namespace | What goes there |
-|---------|-----------|-----------------|
-| **Platform** | pod namespace (typically `openmcp-system`) | Provider pod; source for image pull secrets |
-| **Platform** | `mcp--<uuid>` (tenant namespace) | AccessRequests for ControlPlane and Workload cluster access |
-| **Onboarding** | `project-<p>--ws-<w>` | `Landscaper` ServiceProviderAPI objects |
-| **ControlPlane** | `ls-system-<instance-id>` (derived) | Namespace + RBAC resources |
-| **Workload** | `ls-system-<instance-id>` (derived) | Landscaper controller, webhooks server, manifest-deployer, helm-deployer; config and kubeconfig Secrets; image pull secrets |
+| Cluster          | Namespace                                  | What goes there                                                                                                             |
+| ---------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| **Platform**     | pod namespace (typically `openmcp-system`) | Provider pod; source for image pull secrets                                                                                 |
+| **Platform**     | `mcp--<uuid>` (tenant namespace)           | AccessRequests for ControlPlane and Workload cluster access                                                                 |
+| **Onboarding**   | `project-<p>--ws-<w>`                      | `Landscaper` ServiceAPI objects                                                                                             |
+| **ControlPlane** | `ls-system-<instance-id>` (derived)        | Namespace + RBAC resources                                                                                                  |
+| **Workload**     | `ls-system-<instance-id>` (derived)        | Landscaper controller, webhooks server, manifest-deployer, helm-deployer; config and kubeconfig Secrets; image pull secrets |
 
 The instance ID is a base32-encoded SHA1 hash of the Landscaper resource's namespace and name, producing a unique namespace per instance. Image pull secrets are synced from the pod namespace on the Platform Cluster to the instance namespace on the Workload Cluster.
 
