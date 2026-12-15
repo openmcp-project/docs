@@ -64,7 +64,9 @@ tokenRefresher := &tokenrefresh.Reconciler[*v1alpha1.Foo]{
   return mcp, workload, nil
  },
  Binding: func(ctx context.Context, obj *v1alpha1.Foo) (tokenrefresh.Binding, bool, error) {
-  // the workload namespace is known once the main controller has assigned the instance ID
+  // instance.GetID and instance.Namespace are your provider's own helpers, e.g. pkg/metricsoperator/instance
+  // in service-provider-metrics-operator. The workload namespace is known once the main controller has
+  // assigned the instance ID.
   if instance.GetID(obj) == "" {
    return tokenrefresh.Binding{}, false, nil
   }
@@ -145,5 +147,4 @@ The static kubeconfig only works for consumers that read it from a file. A consu
 
 ## Examples
 
-- [service-provider-velero](https://github.com/openmcp-project/service-provider-velero/blob/main/cmd/service-provider-velero/main.go): `Binding` from the instance namespace only.
 - [service-provider-metrics-operator](https://github.com/openmcp-project/service-provider-metrics-operator/blob/main/internal/controller/metricsoperator_controller.go): `Binding` that reads the `ProviderConfig` to find the namespace of the ServiceAccount.

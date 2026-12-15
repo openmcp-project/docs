@@ -448,7 +448,7 @@ The [service-provider-template](https://github.com/openmcp-project/service-provi
 The runtime decides when a service object is reconciled again after `CreateOrUpdate` or `Delete` returns:
 
 1. If your reconciler returns a `ctrl.Result` with `RequeueAfter`, the object is reconciled again after that time.
-2. Otherwise the object is reconciled again after 30 minutes plus a random delay of up to 20%, whatever its status. This is only a safety net to correct drift, for example a `HelmRelease` that someone deleted from the workload cluster. The service provider cannot watch resources inside tenant clusters, so this periodic run is how drift is found.
+2. Otherwise the object is reconciled again after 30 minutes plus a random delay of up to 20%, whatever its status. This also applies to `Requeue: true` without `RequeueAfter`. This is only a safety net to correct drift, for example a `HelmRelease` that someone deleted from the workload cluster. The service provider cannot watch resources inside the ControlPlane or the workload cluster, so this periodic run is how drift is found.
 
 Changes to the status of the service object do not trigger a reconcile. If the object is not ready yet and your provider waits for something, for example a `HelmRelease` that Flux has not reconciled yet, return `RequeueAfter` explicitly. Otherwise the object stays `Progressing` until the next periodic run:
 
@@ -461,7 +461,9 @@ serviceprovider.StatusReady(obj)
 return ctrl.Result{}, nil
 ```
 
-A `HelmRelease` you just changed still shows the `Ready` condition of its previous spec until Flux reconciles it. Treat it as ready only when the `Ready` condition is `True` and its `observedGeneration` equals the object's `metadata.generation`. If Flux reports `Stalled=True`, it has stopped retrying: don't return `RequeueAfter` there. A spec change, or the periodic run, reconciles the object again.
+A Flux object you just changed still shows the `Ready` condition of its previous spec until Flux reconciles it. Treat it as ready only when the `Ready` condition is `True` and the condition's `observedGeneration` equals the object's `metadata.generation`. Don't use `status.observedGeneration`: Flux only updates it after a successful or stalled reconcile. If Flux reports `Stalled=True`, it has stopped retrying: don't return `RequeueAfter` there. A spec change, or the periodic run, reconciles the object again. Not every permanent failure stalls, though: a wrong pull secret or a missing tag keeps an `OCIRepository` at `Ready=False` without `Stalled`.
+
+If the chart version is set on an `OCIRepository` that the `HelmRelease` references with `chartRef`, a version change doesn't change the `HelmRelease`'s generation, so its `Ready` or `Stalled` condition can still belong to the previous chart. Check the `OCIRepository` first, the same way: right after you set a new tag, its `status.artifact` is still the previous chart until source-controller has fetched the new one. Once the `OCIRepository` is ready, count the `HelmRelease` only when its `status.lastAttemptedRevisionDigest` refers to the `OCIRepository`'s `status.artifact.revision` (`<tag>@<digest>`). helm-controller records only the digest part for a semver tag and the whole revision for any other tag, so accept both. Don't compare with `status.artifact.digest`, the checksum of the stored chart tarball.
 
 If the reconcile fails, return the error and leave `RequeueAfter` unset: controller-runtime retries failed reconciles with exponential backoff and ignores the result when an error is returned.
 
